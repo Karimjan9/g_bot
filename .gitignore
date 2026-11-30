@@ -133,3 +133,6 @@ cython_debug/
 .cursorignore
 .cursorindexingignore
 bot_data.sqlite3
+
+# Local server connection settings and encrypted credentials
+/.codex/

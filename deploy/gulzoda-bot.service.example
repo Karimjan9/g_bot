@@ -1,0 +1,27 @@
+[Unit]
+Description=Gulzoda atelier Telegram bot
+Wants=network-online.target
+After=network-online.target
+StartLimitIntervalSec=120
+StartLimitBurst=5
+
+[Service]
+Type=simple
+User=gulzoda-bot
+Group=gulzoda-bot
+WorkingDirectory=/opt/gulzoda_bot
+Environment=PYTHONUNBUFFERED=1
+Environment=PYTHONDONTWRITEBYTECODE=1
+ExecStartPre=/opt/gulzoda_bot/.venv/bin/python /opt/gulzoda_bot/preflight.py --production --database
+ExecStart=/opt/gulzoda_bot/.venv/bin/python /opt/gulzoda_bot/bot.py
+Restart=on-failure
+RestartSec=10
+TimeoutStopSec=30
+UMask=0077
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target

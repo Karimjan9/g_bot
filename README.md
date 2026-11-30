@@ -1,58 +1,72 @@
-# Suzani Shop Telegram Bot
+# Gulzoda Telegram bot
 
-Bu loyiha savdo qilmaydigan, foydalanuvchini kerakli rasmiy sahifalarga yo'naltiradigan Telegram bot.
+`../gulzoda_shop` uchun, `suzani_bot` oqimlari asosida moslangan bot.
+Gulzoda atelyesining kiyimlar, suzanalar, yostiqlar, sumkalar va aksessuarlar kolleksiyasiga yo'naltiradi.
 
-## O'rnatilgan narsalar
+- O'zbek, rus va ingliz tillari; tanlangan til MySQL'da saqlanadi.
+- Meros uslubidagi kreativ banner bilan kutib olish; birinchi `/start`da rasm va til tugmalari birga chiqadi.
+- Saytdagi katalog (`/#katalog`) va maxsus kashta (`/#maxsus-kashta`).
+- Atelye haqida, FAQ, manzil, sozlanadigan Telegram va Instagram.
+- Ism, o'z telefon raqami va savol bilan murojaat; bazaga saqlash va admin xabarnomasi.
+- `/stats` faqat `ADMIN_CHAT_ID` egasining shaxsiy chatida.
+- `/start`, `/lang`, `/shop`, `/custom`, `/help`, `/cancel`; bot shaxsiy chatlarda ishlaydi.
 
-- `aiogram`
-- `mysql-connector-python`
-- `python-dotenv`
-- lokal virtual environment: `.venv`
+Sayt buyurtmalari sayt bazasida, bot murojaatlari alohida `gulzoda_bot` bazasida qoladi.
+Bot saytdagi savat yoki buyurtmalarni takroran yaratmaydi. Sayt tili saytdagi til tanlovi orqali boshqariladi.
+Botdagi so'rov buyurtma, narx, mavjudlik yoki yetkazishning yakuniy tasdig'i emas.
 
-## Ishga tushirish
+Ishlayotgan bot: [@gulzoda_shop_bot](https://t.me/gulzoda_shop_bot). Sayt: [new.art-mokhitobon.uz](https://new.art-mokhitobon.uz).
+Serverdagi xizmat `gulzoda-bot`, katalog `/opt/gulzoda_bot`; avtomatik ishga tushish yoqilgan. Admin keyin tayinlanadi, ungacha murojaatlar bazada qoladi.
+
+## Lokal tayyorlash
+
+Python **3.11+** va MySQL/MariaDB kerak. PowerShell:
 
 ```powershell
-.\.venv\Scripts\Activate.ps1
-pip install -r requirements.txt
-python bot.py
+python -m venv .venv
+.venv/Scripts/python.exe -m pip install -r requirements.txt
+if (!(Test-Path .env)) { Copy-Item .env.example .env }
 ```
 
-## Bot imkoniyatlari
+`.env` ichida Gulzoda uchun **alohida** `BOT_TOKEN` ni kiriting. Shaxsiy `ADMIN_CHAT_ID` keyin berilishi mumkin: shu vaqtgacha murojaatlar faqat bazada saqlanadi.
+Namuna sayt manzili lokal `http://127.0.0.1:8016`; u boshqa qurilmadagi Telegram foydalanuvchisiga ochilmaydi.
+`.env.example`dagi real aloqa va ish jadvali maydonlari hozircha bo'sh: ular taxminiy kontakt sifatida chiqarilmaydi.
+Bot manzilni e'lon qilinishi kutilayotgan ma'lumot sifatida ko'rsatadi; haqiqiy URL kiritilganda ijtimoiy tugmalar chiqadi.
+Lokal `.env` ham shu namuna asosida tayyorlangan; oldingi Suzani tokeni yangi botga qo'llanilmaydi.
 
-- Biz haqimizda
-- Bog'lanish Telegram
-- Instagram
-- Manzil
-- Asosiy sayt
-- ko'p tilli interfeys: o'zbek, rus, ingliz
-- `WELCOME_IMAGE_URL` orqali welcome image qo'shish
-- ish vaqti holatini ko'rsatish
-- `LOCATION_LATITUDE` va `LOCATION_LONGITUDE` berilsa live location yuborish
-- `/stats` orqali admin statistika ko'rishi
+MySQL'da alohida baza yarating; boshqa loyihaning bazasini bermang:
 
-## Sozlanadigan env maydonlar
+```sql
+CREATE DATABASE gulzoda_bot CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
+```
 
-- `BOT_TOKEN`
-- `DB_HOST`
-- `DB_PORT`
-- `DB_NAME`
-- `DB_USER`
-- `DB_PASSWORD`
-- `ADMIN_CHAT_ID`
-- `WELCOME_IMAGE_URL`
-- `LOCATION_LATITUDE`
-- `LOCATION_LONGITUDE`
+`DB_*` qiymatlarini moslang. Bot bazani o'zi yaratmaydi; birinchi ishga tushishda faqat shu bazaning uchta jadvalini yaratadi.
+`DB_NAME` sifatida `gulzoda_bot` yoki `gulzoda_bot_<suffix>` qabul qilinadi.
 
-Bot endi MySQL ishlatadi. Agar local XAMPP ishlatsangiz, default qiymatlar odatda yetadi:
+```powershell
+.venv/Scripts/python.exe preflight.py --database
+.venv/Scripts/python.exe bot.py
+```
 
-- `DB_HOST=127.0.0.1`
-- `DB_PORT=3306`
-- `DB_NAME=suzani_bot`
-- `DB_USER=root`
-- `DB_PASSWORD=`
+`preflight.py` polling boshlamaydi va Telegramga ulanmaydi. `--database` faqat o'qish tekshiruvini bajaradi.
+To'ldirilmagan sozlamalar uchun xato kodi 1 qaytaradi; token va parollarni chiqarmaydi.
+Operatsion tizimdagi env qiymatlari `.env`dan ustun turadi. Botni boshqa katalogdan ham mutlaq yo'l bilan ishga tushirish mumkin.
 
-Bot ishga tushganda baza va kerakli jadvallar avtomatik yaratiladi.
+## Deployga tayyorlash
 
-## Admin statistikasi
+```powershell
+.venv/Scripts/python.exe -m unittest discover -s tests -v
+.venv/Scripts/python.exe scripts/package_release.py
+```
 
-`/stats` buyrug'i faqat `.env` ichida `ADMIN_CHAT_ID` ko'rsatilgan foydalanuvchiga ishlaydi.
+Paket: `dist/gulzoda-bot.tar.gz` va yonida SHA256 fayli. Paket faqat aniq ruxsat etilgan dastur, logo va yo'riqnoma fayllaridan tuziladi.
+`.env`, `.codex/`, `.git/`, virtual muhit, test ma'lumotlari va eski Suzani bannerlari kirmaydi.
+
+Server qadamlari: [DEPLOY.md](DEPLOY.md). Systemd namuna: [deploy/gulzoda-bot.service.example](deploy/gulzoda-bot.service.example).
+Bot katalog va maxsus kashta sahifalarini oddiy HTTPS havolalar bilan ochadi. Shop buyurtmalari va bot murojaatlari alohida bazalarda saqlanadi.
+
+Profil va UZ/RU/EN matnlari `content.py`da. Telegram profilini aniq yangilash: `python scripts/customize_bot.py` (polling boshlamaydi). Logo/banner, havolalar, manzil va jadval `.env` orqali moslanadi; batafsil tartib [DEPLOY.md](DEPLOY.md#botni-moslashtirish)da.
+
+Murojaatlar bazada saqlanadi; tugallanmagan forma xotirada turadi va bot qayta ishga tushsa qayta boshlanadi.
+Admin Telegram xabari yetib bormasa ham saqlangan murojaat bazada qoladi; `/stats` uning sonini ko'rsatadi.
+Bir token bilan faqat bitta polling jarayoni ishlasin.

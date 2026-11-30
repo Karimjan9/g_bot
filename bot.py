@@ -1,4 +1,5 @@
 import asyncio
+import logging
 import random
 import re
 from datetime import datetime
@@ -6,11 +7,14 @@ from pathlib import Path
 from zoneinfo import ZoneInfo
 
 from aiogram import Bot, Dispatcher, F
+from aiogram.exceptions import TelegramAPIError
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
 from aiogram.fsm.state import State, StatesGroup
+from aiogram.fsm.storage.memory import SimpleEventIsolation
 from aiogram.types import (
     CallbackQuery,
+    BotCommand,
     FSInputFile,
     InlineKeyboardButton,
     InlineKeyboardMarkup,
@@ -20,6 +24,7 @@ from aiogram.types import (
     ReplyKeyboardRemove,
     User,
 )
+from mysql.connector import Error as DatabaseError
 
 from config import (
     ADDRESS,
@@ -39,8 +44,13 @@ from config import (
     WEBSITE_URL,
     WELCOME_IMAGE_URL,
     WORK_TIME,
+    WORK_DAYS,
+    WORK_OPEN_HOUR,
+    WORK_CLOSE_HOUR,
+    configuration_errors,
+    website_link,
 )
-from content import LANGUAGE_NAMES, get_menu_text, get_text, get_welcome_variants, normalize_language
+from content import BOT_PROFILE, LANGUAGE_NAMES, get_menu_text, get_text, get_welcome_variants, normalize_language
 from storage import (
     get_stats,
     get_user_language,
@@ -72,17 +82,24 @@ class LeadForm(StatesGroup):
     waiting_interest = State()
 
 
-dp = Dispatcher()
+logger = logging.getLogger(__name__)
+dp = Dispatcher(events_isolation=SimpleEventIsolation())
+# Lead contact keyboards and administrator data belong in private chats.
+dp.message.filter(F.chat.type == "private")
+dp.callback_query.filter(F.message.chat.type == "private")
 LANGUAGE_PICKER_TEXT = (
-    "🌐 Til / Язык / Language\n\n"
-    "✨ O'zingizga qulay tilni tanlang."
+    "🌸 Gulzodaga xush kelibsiz!\n"
+    "Добро пожаловать! • Welcome!\n\n"
+    "Milliy kashta, nafis buyumlar va maxsus buyurtmalar.\n\n"
+    "🌐 Davom etish uchun tilni tanlang.\n"
+    "Выберите язык • Choose your language"
 )
 WELCOME_ROTATION_INDEX = 0
 WELCOME_BANNER_FILES = tuple(
     path
     for path in sorted(WELCOME_BANNER_DIR.iterdir())
     if path.is_file() and path.suffix.lower() in WELCOME_BANNER_EXTENSIONS
-) if WELCOME_BANNER_DIR.exists() else ()
+) if WELCOME_BANNER_DIR.is_dir() else ()
 
 
 def build_language_menu() -> InlineKeyboardMarkup:
@@ -98,17 +115,26 @@ def build_language_menu() -> InlineKeyboardMarkup:
 
 
 def build_main_menu(language: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [InlineKeyboardButton(text=get_menu_text(language, "about"), callback_data="about")],
-            [InlineKeyboardButton(text=get_menu_text(language, "telegram"), callback_data="telegram")],
-            [InlineKeyboardButton(text=get_menu_text(language, "instagram"), url=INSTAGRAM_URL)],
-            [InlineKeyboardButton(text=get_menu_text(language, "address"), callback_data="address")],
-            [InlineKeyboardButton(text=get_menu_text(language, "website"), url=WEBSITE_URL)],
-            [InlineKeyboardButton(text=get_menu_text(language, "faq"), callback_data="faq")],
-            [InlineKeyboardButton(text=get_menu_text(language, "lead"), callback_data="lead")],
-        ]
-    )
+    rows = []
+    if WEBSITE_URL:
+        rows.append([
+            InlineKeyboardButton(text=get_menu_text(language, "catalog"), url=website_link("katalog")),
+            InlineKeyboardButton(text=get_menu_text(language, "custom_order"), url=website_link("maxsus-kashta")),
+        ])
+    rows.append([InlineKeyboardButton(text=get_menu_text(language, "about"), callback_data="about")])
+    if TELEGRAM_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "telegram"), callback_data="telegram")])
+    if INSTAGRAM_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "instagram"), url=INSTAGRAM_URL)])
+    rows.append([InlineKeyboardButton(text=get_menu_text(language, "address"), callback_data="address")])
+    if WEBSITE_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "website"), url=website_link())])
+    rows.extend([
+        [InlineKeyboardButton(text=get_menu_text(language, "faq"), callback_data="faq")],
+        [InlineKeyboardButton(text=get_menu_text(language, "lead"), callback_data="lead")],
+        [InlineKeyboardButton(text="🌐 Til / Язык / Language", callback_data="choose_language")],
+    ])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_faq_menu(language: str) -> InlineKeyboardMarkup:
@@ -155,19 +181,12 @@ def build_lead_menu(language: str) -> InlineKeyboardMarkup:
 
 
 def build_telegram_menu(language: str) -> InlineKeyboardMarkup:
-    return InlineKeyboardMarkup(
-        inline_keyboard=[
-            [
-                InlineKeyboardButton(
-                    text=get_menu_text(language, "open_telegram"),
-                    url=TELEGRAM_URL,
-                )
-            ],
-            [
-                InlineKeyboardButton(text=get_menu_text(language, "back"), callback_data="back_main"),
-            ],
-        ]
-    )
+    rows = []
+    if TELEGRAM_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "open_telegram"), url=TELEGRAM_URL)])
+    rows.append([InlineKeyboardButton(text=get_menu_text(language, "lead"), callback_data="lead")])
+    rows.append([InlineKeyboardButton(text=get_menu_text(language, "back"), callback_data="back_main")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def build_phone_keyboard(language: str) -> ReplyKeyboardMarkup:
@@ -190,16 +209,18 @@ def build_cancel_keyboard(language: str) -> ReplyKeyboardMarkup:
 
 
 def get_store_status(language: str) -> str:
+    if not WORK_DAYS or WORK_OPEN_HOUR is None or WORK_CLOSE_HOUR is None:
+        return get_text(language, "status_unknown")
     now = datetime.now(ZoneInfo(TIMEZONE))
-    is_open = now.weekday() < 6 and 9 <= now.hour < 20
+    is_open = str(now.weekday()) in WORK_DAYS.split(",") and WORK_OPEN_HOUR <= now.hour < WORK_CLOSE_HOUR
     status_key = "status_open" if is_open else "status_closed"
     return get_text(language, status_key)
 
 
-def resolve_language(user_id: int | None) -> str:
+async def resolve_language(user_id: int | None) -> str:
     if user_id is None:
         return "uz"
-    return normalize_language(get_user_language(DB_CONFIG, user_id))
+    return normalize_language(await asyncio.to_thread(get_user_language, DB_CONFIG, user_id))
 
 
 def get_user_display_name(user: User) -> str:
@@ -238,7 +259,8 @@ def get_welcome_rotation_index() -> int | None:
 
 
 def get_welcome_photo(rotation_index: int | None) -> FSInputFile | str | None:
-
+    if WELCOME_IMAGE_URL:
+        return WELCOME_IMAGE_URL
     if WELCOME_BANNER_FILES:
         if rotation_index is None:
             banner_path = random.choice(WELCOME_BANNER_FILES)
@@ -246,9 +268,6 @@ def get_welcome_photo(rotation_index: int | None) -> FSInputFile | str | None:
             banner_path = WELCOME_BANNER_FILES[rotation_index % len(WELCOME_BANNER_FILES)]
 
         return FSInputFile(Path(banner_path))
-
-    if WELCOME_IMAGE_URL:
-        return WELCOME_IMAGE_URL
 
     return None
 
@@ -287,8 +306,8 @@ async def notify_admin_activity(
 
     try:
         await bot.send_message(ADMIN_CHAT_ID, "\n".join(lines))
-    except Exception:
-        return
+    except TelegramAPIError as error:
+        logger.warning("Admin notification failed (%s)", type(error).__name__)
 
 
 async def notify_admin_lead(
@@ -326,19 +345,18 @@ async def clear_active_flow(message: Message, state: FSMContext, language: str) 
     )
 
 
-async def send_welcome(message: Message, language: str) -> None:
+async def send_welcome(message: Message, language: str, *, choose_language: bool = False) -> None:
     rotation_index = get_welcome_rotation_index()
-    text = get_welcome_text(language, rotation_index)
-    markup = build_main_menu(language)
+    text = LANGUAGE_PICKER_TEXT if choose_language else get_welcome_text(language, rotation_index)
+    markup = build_language_menu() if choose_language else build_main_menu(language)
 
     photo = get_welcome_photo(rotation_index)
     if photo is not None:
-        await message.answer_photo(
-            photo=photo,
-            caption=text,
-            reply_markup=markup,
-        )
-        return
+        try:
+            await message.answer_photo(photo=photo, caption=text, reply_markup=markup)
+            return
+        except (TelegramAPIError, OSError) as error:
+            logger.warning("Welcome image unavailable (%s); sending text", type(error).__name__)
 
     await message.answer(text, reply_markup=markup)
 
@@ -387,16 +405,16 @@ def build_stats_message(language: str, stats: dict[str, object]) -> str:
 async def start_handler(message: Message, state: FSMContext) -> None:
     user = message.from_user
     user_id = user.id if user else None
-    language = resolve_language(user_id)
+    language = await resolve_language(user_id)
 
     await clear_active_flow(message, state, language)
 
-    is_new_user = user_id is not None and not has_user_activity(DB_CONFIG, user_id)
+    is_new_user = user_id is not None and not await asyncio.to_thread(has_user_activity, DB_CONFIG, user_id)
 
     if user_id is not None:
-        log_event(DB_CONFIG, user_id, "start", language)
+        await asyncio.to_thread(log_event, DB_CONFIG, user_id, "start", language)
 
-    stored_language = get_user_language(DB_CONFIG, user_id) if user_id is not None else None
+    stored_language = await asyncio.to_thread(get_user_language, DB_CONFIG, user_id) if user_id is not None else None
 
     if is_new_user and user is not None:
         await notify_admin_activity(
@@ -407,7 +425,7 @@ async def start_handler(message: Message, state: FSMContext) -> None:
         )
 
     if stored_language is None:
-        await message.answer(LANGUAGE_PICKER_TEXT, reply_markup=build_language_menu())
+        await send_welcome(message, language, choose_language=True)
         return
 
     await send_welcome(message, language)
@@ -415,16 +433,46 @@ async def start_handler(message: Message, state: FSMContext) -> None:
 
 @dp.message(Command("lang"))
 async def language_handler(message: Message, state: FSMContext) -> None:
-    language = resolve_language(message.from_user.id if message.from_user else None)
+    language = await resolve_language(message.from_user.id if message.from_user else None)
     await clear_active_flow(message, state, language)
     await message.answer(get_text(language, "language_prompt"), reply_markup=build_language_menu())
+
+
+@dp.message(Command("shop", "custom", "help"))
+async def shortcut_handler(message: Message, state: FSMContext) -> None:
+    language = await resolve_language(message.from_user.id if message.from_user else None)
+    await clear_active_flow(message, state, language)
+    command = (message.text or "").split()[0].split("@")[0].lower()
+    if command == "/help":
+        await message.answer(BOT_PROFILE[language]["help"], reply_markup=build_main_menu(language))
+        return
+    if not WEBSITE_URL:
+        await message.answer(get_text(language, "not_configured"), reply_markup=build_main_menu(language))
+        return
+    section, label = ("katalog", "catalog") if command == "/shop" else ("maxsus-kashta", "custom_order")
+    await message.answer(
+        get_menu_text(language, label),
+        reply_markup=InlineKeyboardMarkup(inline_keyboard=[[
+            InlineKeyboardButton(text=get_menu_text(language, label), url=website_link(section)),
+        ]]),
+    )
+
+
+@dp.callback_query(F.data == "choose_language")
+async def choose_language_handler(callback: CallbackQuery, state: FSMContext) -> None:
+    await callback.answer()
+    if callback.message is None:
+        return
+    language = await resolve_language(callback.from_user.id)
+    await clear_active_flow(callback.message, state, language)
+    await callback.message.answer(get_text(language, "language_prompt"), reply_markup=build_language_menu())
 
 
 @dp.message(Command("cancel"))
 async def cancel_handler(message: Message, state: FSMContext) -> None:
     user_id = message.from_user.id if message.from_user else None
-    language = resolve_language(user_id)
-    stored_language = get_user_language(DB_CONFIG, user_id) if user_id is not None else None
+    language = await resolve_language(user_id)
+    stored_language = await asyncio.to_thread(get_user_language, DB_CONFIG, user_id) if user_id is not None else None
 
     if await state.get_state() is None:
         if stored_language is None:
@@ -440,14 +488,14 @@ async def cancel_handler(message: Message, state: FSMContext) -> None:
 @dp.message(Command("stats"))
 async def stats_handler(message: Message) -> None:
     user_id = message.from_user.id if message.from_user else None
-    language = resolve_language(user_id)
+    language = await resolve_language(user_id)
 
     if ADMIN_CHAT_ID is None or user_id != ADMIN_CHAT_ID:
         await message.answer(get_text(language, "stats_denied"))
         return
 
-    log_event(DB_CONFIG, user_id, "stats_viewed", language)
-    await message.answer(build_stats_message(language, get_stats(DB_CONFIG)))
+    await asyncio.to_thread(log_event, DB_CONFIG, user_id, "stats_viewed", language)
+    await message.answer(build_stats_message(language, await asyncio.to_thread(get_stats, DB_CONFIG)))
 
 
 @dp.callback_query(F.data.startswith("lang:"))
@@ -459,8 +507,8 @@ async def language_callback_handler(callback: CallbackQuery, state: FSMContext) 
     language = normalize_language(callback.data.split(":", maxsplit=1)[1])
     await clear_active_flow(callback.message, state, language)
 
-    save_user_language(DB_CONFIG, callback.from_user.id, language)
-    log_event(DB_CONFIG, callback.from_user.id, "language_selected", language)
+    await asyncio.to_thread(save_user_language, DB_CONFIG, callback.from_user.id, language)
+    await asyncio.to_thread(log_event, DB_CONFIG, callback.from_user.id, "language_selected", language)
 
     await callback.message.answer(
         get_text(language, "language_saved"),
@@ -476,7 +524,7 @@ async def back_main_handler(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
+    language = await resolve_language(callback.from_user.id)
     await send_main_menu(callback.message, language)
     await callback.answer()
 
@@ -487,15 +535,15 @@ async def about_handler(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
-    log_event(DB_CONFIG, callback.from_user.id, "about", language)
+    language = await resolve_language(callback.from_user.id)
+    await asyncio.to_thread(log_event, DB_CONFIG, callback.from_user.id, "about", language)
     await callback.message.answer(
         get_text(
             language,
             "about",
             store_name=STORE_NAME,
-            address=ADDRESS,
-            work_time=WORK_TIME,
+            address=ADDRESS or get_text(language, "not_configured"),
+            work_time=WORK_TIME or get_text(language, "not_configured"),
             status_line=get_store_status(language),
         )
     )
@@ -508,8 +556,8 @@ async def faq_handler(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
-    log_event(DB_CONFIG, callback.from_user.id, "faq_opened", language)
+    language = await resolve_language(callback.from_user.id)
+    await asyncio.to_thread(log_event, DB_CONFIG, callback.from_user.id, "faq_opened", language)
     await callback.message.answer(
         get_text(language, "faq_intro"),
         reply_markup=build_faq_menu(language),
@@ -528,7 +576,7 @@ async def faq_topic_handler(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
+    language = await resolve_language(callback.from_user.id)
     await callback.message.answer(
         get_text(language, f"faq_{topic}"),
         reply_markup=build_faq_menu(language),
@@ -542,8 +590,8 @@ async def telegram_handler(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
-    log_event(DB_CONFIG, callback.from_user.id, "telegram_clicked", language)
+    language = await resolve_language(callback.from_user.id)
+    await asyncio.to_thread(log_event, DB_CONFIG, callback.from_user.id, "telegram_clicked", language)
     await notify_admin_activity(
         callback.bot,
         callback.from_user,
@@ -551,7 +599,7 @@ async def telegram_handler(callback: CallbackQuery) -> None:
         "Telegram aloqa tugmasi bosildi",
     )
     await callback.message.answer(
-        get_text(language, "telegram_prompt"),
+        get_text(language, "telegram_prompt" if TELEGRAM_URL else "contact_unavailable"),
         reply_markup=build_telegram_menu(language),
     )
     await callback.answer()
@@ -563,8 +611,8 @@ async def address_handler(callback: CallbackQuery) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
-    log_event(DB_CONFIG, callback.from_user.id, "address", language)
+    language = await resolve_language(callback.from_user.id)
+    await asyncio.to_thread(log_event, DB_CONFIG, callback.from_user.id, "address", language)
     await notify_admin_activity(
         callback.bot,
         callback.from_user,
@@ -575,8 +623,8 @@ async def address_handler(callback: CallbackQuery) -> None:
         get_text(
             language,
             "address",
-            address=ADDRESS,
-            work_time=WORK_TIME,
+            address=ADDRESS or get_text(language, "not_configured"),
+            work_time=WORK_TIME or get_text(language, "not_configured"),
             status_line=get_store_status(language),
             map_url=MAP_URL,
         )
@@ -601,7 +649,7 @@ async def lead_menu_handler(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
+    language = await resolve_language(callback.from_user.id)
     await clear_active_flow(callback.message, state, language)
     await callback.message.answer(
         get_text(language, "lead_intro"),
@@ -621,8 +669,8 @@ async def lead_type_handler(callback: CallbackQuery, state: FSMContext) -> None:
         await callback.answer()
         return
 
-    language = resolve_language(callback.from_user.id)
-    log_event(DB_CONFIG, callback.from_user.id, "lead_started", language)
+    language = await resolve_language(callback.from_user.id)
+    await asyncio.to_thread(log_event, DB_CONFIG, callback.from_user.id, "lead_started", language)
     await state.set_state(LeadForm.waiting_name)
     await state.update_data(lead_type=lead_type)
     await callback.message.answer(
@@ -634,7 +682,7 @@ async def lead_type_handler(callback: CallbackQuery, state: FSMContext) -> None:
 
 @dp.message(LeadForm.waiting_name)
 async def lead_name_handler(message: Message, state: FSMContext) -> None:
-    language = resolve_language(message.from_user.id if message.from_user else None)
+    language = await resolve_language(message.from_user.id if message.from_user else None)
 
     if is_cancel_text(message.text):
         await clear_active_flow(message, state, language)
@@ -642,7 +690,7 @@ async def lead_name_handler(message: Message, state: FSMContext) -> None:
         return
 
     full_name = (message.text or "").strip()
-    if not full_name:
+    if not 2 <= len(full_name) <= 100:
         await message.answer(
             get_text(language, "lead_name_invalid"),
             reply_markup=build_cancel_keyboard(language),
@@ -659,7 +707,7 @@ async def lead_name_handler(message: Message, state: FSMContext) -> None:
 
 @dp.message(LeadForm.waiting_phone)
 async def lead_phone_handler(message: Message, state: FSMContext) -> None:
-    language = resolve_language(message.from_user.id if message.from_user else None)
+    language = await resolve_language(message.from_user.id if message.from_user else None)
 
     if is_cancel_text(message.text):
         await clear_active_flow(message, state, language)
@@ -668,7 +716,8 @@ async def lead_phone_handler(message: Message, state: FSMContext) -> None:
 
     phone_number = ""
     if message.contact and message.contact.phone_number:
-        phone_number = message.contact.phone_number.strip()
+        if message.from_user and message.contact.user_id == message.from_user.id:
+            phone_number = message.contact.phone_number.strip()
     elif message.text:
         phone_number = message.text.strip()
 
@@ -690,7 +739,7 @@ async def lead_phone_handler(message: Message, state: FSMContext) -> None:
 @dp.message(LeadForm.waiting_interest)
 async def lead_interest_handler(message: Message, state: FSMContext) -> None:
     user = message.from_user
-    language = resolve_language(user.id if user else None)
+    language = await resolve_language(user.id if user else None)
 
     if is_cancel_text(message.text):
         await clear_active_flow(message, state, language)
@@ -698,7 +747,7 @@ async def lead_interest_handler(message: Message, state: FSMContext) -> None:
         return
 
     interest = (message.text or "").strip()
-    if not interest:
+    if not 1 <= len(interest) <= 2000:
         await message.answer(
             get_text(language, "lead_interest_invalid"),
             reply_markup=build_cancel_keyboard(language),
@@ -710,20 +759,22 @@ async def lead_interest_handler(message: Message, state: FSMContext) -> None:
     full_name = str(data.get("full_name", "")).strip()
     phone_number = str(data.get("phone", "")).strip()
 
-    await state.clear()
-
     if user is not None:
-        save_lead(
-            DB_CONFIG,
-            user.id,
-            lead_type,
-            full_name,
-            phone_number,
-            interest,
-            user.username or "",
-            language,
-        )
-        log_event(DB_CONFIG, user.id, "lead_submitted", language)
+        try:
+            await asyncio.to_thread(
+                save_lead, DB_CONFIG, user.id, lead_type, full_name,
+                phone_number, interest, user.username or "", language,
+            )
+        except DatabaseError as error:
+            logger.error("Lead save failed (%s)", type(error).__name__)
+            await message.answer(get_text(language, "lead_save_failed"))
+            return
+        # Clear only after persistence; a failed write must leave the form retryable.
+        await state.clear()
+        try:
+            await asyncio.to_thread(log_event, DB_CONFIG, user.id, "lead_submitted", language)
+        except DatabaseError as error:
+            logger.warning("Lead event logging failed (%s)", type(error).__name__)
         await notify_admin_lead(
             message.bot,
             user,
@@ -748,7 +799,7 @@ async def lead_interest_handler(message: Message, state: FSMContext) -> None:
 @dp.message()
 async def fallback_handler(message: Message) -> None:
     user_id = message.from_user.id if message.from_user else None
-    stored_language = get_user_language(DB_CONFIG, user_id) if user_id is not None else None
+    stored_language = await asyncio.to_thread(get_user_language, DB_CONFIG, user_id) if user_id is not None else None
     if stored_language is None:
         await message.answer(LANGUAGE_PICKER_TEXT, reply_markup=build_language_menu())
         return
@@ -758,10 +809,29 @@ async def fallback_handler(message: Message) -> None:
 
 
 async def main() -> None:
-    init_db(DB_CONFIG)
-    bot = Bot(BOT_TOKEN)
-    await dp.start_polling(bot)
+    errors = configuration_errors()
+    if errors:
+        raise RuntimeError("\n".join(errors))
+    await asyncio.to_thread(init_db, DB_CONFIG)
+    async with Bot(BOT_TOKEN) as bot:
+        webhook = await bot.get_webhook_info()
+        if webhook.url:
+            raise RuntimeError("Pollingdan oldin shu Gulzoda botining webhook sozlamasini olib tashlang.")
+        for language in ("", "uz", "ru", "en"):
+            await bot.set_my_commands([
+                BotCommand(command=command, description=description)
+                for command, description in BOT_PROFILE[language or "uz"]["commands"].items()
+            ], language_code=language)
+        await dp.start_polling(bot, close_bot_session=False)
 
 
 if __name__ == "__main__":
-    asyncio.run(main())
+    logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    try:
+        asyncio.run(main())
+    except (RuntimeError, DatabaseError, TelegramAPIError) as error:
+        if isinstance(error, RuntimeError):
+            logger.error("%s", error)
+        else:
+            logger.error("Startup failed (%s). Run python preflight.py --database", type(error).__name__)
+        raise SystemExit(1) from None

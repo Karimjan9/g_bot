@@ -16,6 +16,9 @@ def _base_connection_config(db_config: dict[str, Any]) -> dict[str, Any]:
         "user": str(db_config["user"]),
         "password": str(db_config["password"]),
         "charset": str(db_config.get("charset", "utf8mb4")),
+        "connection_timeout": int(db_config.get("connection_timeout", 5)),
+        "read_timeout": int(db_config.get("read_timeout", 10)),
+        "write_timeout": int(db_config.get("write_timeout", 10)),
     }
 
 
@@ -43,23 +46,7 @@ def _connect(db_config: dict[str, Any]) -> Iterator[mysql.connector.MySQLConnect
 
 
 def init_db(db_config: dict[str, Any]) -> None:
-    db_name = _validate_database_name(str(db_config["database"]))
-
-    server_connection = mysql.connector.connect(
-        **_base_connection_config(db_config),
-        autocommit=True,
-    )
-    try:
-        cursor = server_connection.cursor()
-        try:
-            cursor.execute(
-                f"CREATE DATABASE IF NOT EXISTS `{db_name}` "
-                "CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci"
-            )
-        finally:
-            cursor.close()
-    finally:
-        server_connection.close()
+    _validate_database_name(str(db_config["database"]))
 
     with _connect(db_config) as connection:
         cursor = connection.cursor()
