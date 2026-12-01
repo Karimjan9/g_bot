@@ -65,12 +65,42 @@ class MenusTest(unittest.TestCase):
         with patch.multiple(bot, WORK_DAYS="", WORK_OPEN_HOUR=None, WORK_CLOSE_HOUR=None):
             self.assertEqual(bot.get_store_status("uz"), get_text("uz", "status_unknown"))
 
+    def test_empty_business_phone_has_no_placeholder_or_extra_lines(self):
+        with patch.object(bot, 'PHONE_NUMBER', ''):
+            self.assertEqual(bot.business_phone_line('uz'), '')
+
 
 class BotFlowTest(unittest.IsolatedAsyncioTestCase):
     async def asyncSetUp(self):
         self.language_patch = patch.object(bot, "resolve_language", AsyncMock(return_value="uz"))
         self.language_patch.start()
         self.addCleanup(self.language_patch.stop)
+
+    async def test_business_contacts_and_address_search_are_available_in_all_languages(self):
+        address = 'Buxoro viloyati, Shofirkon tumani, Savrak MFY, Savrak qishlog‘i, 21-uy'
+        map_url = 'https://www.google.com/maps/search/?api=1&query=Savrak%20MFY%2C%20Shofirkon%2C%20Buxoro%2C%20Uzbekistan'
+        values = dict(PHONE_NUMBER='+998 93 137 38 24', ADDRESS=address,
+                      TELEGRAM_URL='https://t.me/+998931373824',
+                      INSTAGRAM_URL='https://www.instagram.com/gulzodahasanva/', MAP_URL=map_url,
+                      LOCATION_LATITUDE=None, LOCATION_LONGITUDE=None)
+        for language in LANGUAGE_NAMES:
+            msg = message()
+            msg.answer_venue = AsyncMock()
+            callback = SimpleNamespace(from_user=msg.from_user, message=msg, bot=msg.bot, answer=AsyncMock())
+            with patch.multiple(bot, **values), patch.object(bot, 'resolve_language', AsyncMock(return_value=language)), patch.object(bot, 'log_event'), patch.object(bot, 'notify_admin_activity', AsyncMock()):
+                await bot.about_handler(callback)
+                self.assertIn(values['PHONE_NUMBER'], msg.answer.await_args.args[0])
+                self.assertIn(address, msg.answer.await_args.args[0])
+                await bot.telegram_handler(callback)
+                self.assertIn(values['PHONE_NUMBER'], msg.answer.await_args.args[0])
+                buttons = [button for row in msg.answer.await_args.kwargs['reply_markup'].inline_keyboard for button in row]
+                for url in (values['TELEGRAM_URL'], values['INSTAGRAM_URL'], map_url):
+                    self.assertIn(url, [button.url for button in buttons])
+                await bot.address_handler(callback)
+                self.assertIn(address, msg.answer.await_args.args[0])
+                self.assertIn(values['PHONE_NUMBER'], msg.answer.await_args.args[0])
+                self.assertIn(get_text(language, 'map_search_note'), msg.answer.await_args.args[0])
+                msg.answer_venue.assert_not_awaited()
 
     async def test_start_new_user_opens_language_selection(self):
         msg, form = message("/start"), state()

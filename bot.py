@@ -36,6 +36,7 @@ from config import (
     LOCATION_LONGITUDE,
     LOCATION_TITLE,
     MAP_URL,
+    PHONE_NUMBER,
     STORE_NAME,
     TELEGRAM_URL,
     TIMEZONE,
@@ -184,7 +185,23 @@ def build_telegram_menu(language: str) -> InlineKeyboardMarkup:
     rows = []
     if TELEGRAM_URL:
         rows.append([InlineKeyboardButton(text=get_menu_text(language, "open_telegram"), url=TELEGRAM_URL)])
+    if INSTAGRAM_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "instagram"), url=INSTAGRAM_URL)])
+    if MAP_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "open_map"), url=MAP_URL)])
     rows.append([InlineKeyboardButton(text=get_menu_text(language, "lead"), callback_data="lead")])
+    rows.append([InlineKeyboardButton(text=get_menu_text(language, "back"), callback_data="back_main")])
+    return InlineKeyboardMarkup(inline_keyboard=rows)
+
+
+def business_phone_line(language: str) -> str:
+    return f"\n\n{get_text(language, 'phone_label')}: {PHONE_NUMBER}" if PHONE_NUMBER else ""
+
+
+def build_address_menu(language: str) -> InlineKeyboardMarkup:
+    rows = []
+    if MAP_URL:
+        rows.append([InlineKeyboardButton(text=get_menu_text(language, "open_map"), url=MAP_URL)])
     rows.append([InlineKeyboardButton(text=get_menu_text(language, "back"), callback_data="back_main")])
     return InlineKeyboardMarkup(inline_keyboard=rows)
 
@@ -545,7 +562,7 @@ async def about_handler(callback: CallbackQuery) -> None:
             address=ADDRESS or get_text(language, "not_configured"),
             work_time=WORK_TIME or get_text(language, "not_configured"),
             status_line=get_store_status(language),
-        )
+        ) + business_phone_line(language)
     )
     await callback.answer()
 
@@ -599,7 +616,7 @@ async def telegram_handler(callback: CallbackQuery) -> None:
         "Telegram aloqa tugmasi bosildi",
     )
     await callback.message.answer(
-        get_text(language, "telegram_prompt" if TELEGRAM_URL else "contact_unavailable"),
+        get_text(language, "telegram_prompt" if TELEGRAM_URL else "contact_unavailable") + business_phone_line(language),
         reply_markup=build_telegram_menu(language),
     )
     await callback.answer()
@@ -626,8 +643,9 @@ async def address_handler(callback: CallbackQuery) -> None:
             address=ADDRESS or get_text(language, "not_configured"),
             work_time=WORK_TIME or get_text(language, "not_configured"),
             status_line=get_store_status(language),
-            map_url=MAP_URL,
-        )
+            map_url=get_text(language, "map_search_note") if MAP_URL and LOCATION_LATITUDE is None and LOCATION_LONGITUDE is None else "",
+        ).strip() + business_phone_line(language),
+        reply_markup=build_address_menu(language),
     )
 
     if LOCATION_LATITUDE is not None and LOCATION_LONGITUDE is not None:

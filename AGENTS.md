@@ -42,3 +42,11 @@
 - Birinchi `/start` endi shu rasm, qisqa uch tilli kutib olish va til tugmalarini birga yuboradi. Til tanlangach yangi lokalizatsiyalangan caption va asosiy menyu chiqadi. Rasm yuborilmasa matn va tugmalar ishlashda davom etadi.
 - BotFather profilidagi pre-start “Welcome Picture / Edit Description Picture” bundan alohida maydon; u hali avtomatik o'rnatilmagan. Foydalanuvchi shu 640×360 faylni BotFather yoki bot profil editoridan yuklashi kerak. Uni botning `/start` surati bilan bir xil o'rnatilgan deb hisoblamang.
 - 34 testdan 33 tasi o'tdi, ixtiyoriy lokal MySQL testi bu o'zgarishda qayta ishlatilmadi. Server preflight va xizmat qayta boshlanishi o'tdi; yangilashdan oldingi paket va `.env` faqat serverdagi yopiq `/root/gulzoda-bot-update-*/previous.tar.gz` ichida zaxiralangan.
+
+
+## Tasdiqlangan aloqa va Savrak manzili (2026-12-01)
+
+- Lokal va production `.env`ga atelye telefoni `+998 93 137 38 24`, Telegram `https://t.me/+998931373824`, Instagram `https://www.instagram.com/gulzodahasanva/` kiritildi. Manzil: Buxoro viloyati, Shofirkon tumani, Savrak MFY, Savrak qishlog‘i, 21-uy. Bu foydalanuvchi bergan haqiqiy ma’lumot; ish vaqti hali tasdiqlanmagan.
+- Foydalanuvchi aniq lokatsiyasiz manzil qidiruvini tanladi. MAP_URL Savrak MFY, Shofirkon, Buxoro, Uzbekistan bo‘yicha Google Maps qidiruvi. Ikkala LOCATION koordinatasi bo‘sh; Telegram venue yuborilmaydi. Manzil matni kelishdan oldin aniq nuqtani telefon orqali tekshirishni aytadi.
+- PHONE_NUMBER ixtiyoriy va validatsiyali. Atelye/manzil/aloqa matnlarida telefon ko‘rinadi; aloqa menyusida Telegram, Instagram va Maps, manzil menyusida Maps tugmasi bor. UZ/RU/EN saqlandi.
+- 37 testdan 36 o‘tdi, 1 ixtiyoriy MySQL integratsiya testi skip; lokal va production preflight hamda bazani faqat o‘qish tekshiruvi o‘tdi. Kod/env va baza root-only zaxiralangach `gulzoda-bot.service` qayta boshlandi; faol jarayon katalogi tekshirildi. Token/DB/admin tayinlovi o‘zgarmadi. Haqiqiy Telegram xabari yuborilmadi, lokal polling boshlanmadi. Qo‘shni shopdagi `docs/contacts/address-2026-12-01/bot-deployment.json` xavfsiz dalillarni saqlaydi.

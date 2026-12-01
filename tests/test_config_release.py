@@ -27,6 +27,14 @@ class ConfigurationTest(unittest.TestCase):
         with patch.object(config, "ADMIN_CHAT_ID", -100):
             self.assertTrue(any("ADMIN_CHAT_ID" in error for error in config.configuration_errors()))
 
+    def test_business_phone_accepts_a_number_and_rejects_non_phone_content(self):
+        for value in ('+998 93 137 38 24', ''):
+            with patch.object(config, 'PHONE_NUMBER', value):
+                self.assertFalse(any('PHONE_NUMBER' in error for error in config.configuration_errors()))
+        for value in ('not a phone', '-------', '+998931373824\nextra'):
+            with patch.object(config, 'PHONE_NUMBER', value):
+                self.assertTrue(any('PHONE_NUMBER' in error for error in config.configuration_errors()))
+
     def test_suzani_shop_or_crm_database_cannot_be_used(self):
         for database in ("suzani_bot", "gulzoda_shop", "crm", "unsafe`; DROP DATABASE crm"):
             with patch.dict(config.DB_CONFIG, database=database):

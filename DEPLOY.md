@@ -69,7 +69,7 @@ Quyidagi qiymatlarni haqiqiy ma'lumotlar bilan to'ldiring:
 - `ADMIN_CHAT_ID`: xabarnomalarni oladigan administratorning musbat shaxsiy ID raqami. Administrator oldin botga `/start` yuborsin. Hozircha admin bo'lmasa bo'sh qoldiriladi: murojaatlar bazada saqlanadi, Telegram xabarnomasi va `/stats` vaqtincha ishlamaydi. Preflight bu holatni izoh bilan ko'rsatadi va deployni to'xtatmaydi.
 - `DB_HOST`, `DB_PORT`, `DB_NAME`, `DB_USER`, `DB_PASSWORD`: faqat yangi bot bazasi; productionda root ishlatilmaydi.
 - `WEBSITE_URL`: Gulzoda saytining ommaviy HTTPS manzili, query va `#`siz. Lokal `127.0.0.1:8016` almashtiriladi.
-- `TELEGRAM_URL`, `INSTAGRAM_URL`, `ADDRESS`, `MAP_URL`, `WORK_TIME`: ma'lumotlar tasdiqlanganda. Bo'sh social maydonlar menyuga kiritilmaydi.
+- `PHONE_NUMBER`, `TELEGRAM_URL`, `INSTAGRAM_URL`, `ADDRESS`, `MAP_URL`, `WORK_TIME`: ma'lumotlar tasdiqlanganda. `PHONE_NUMBER` atelyening aloqa raqami; mijoz ulashadigan raqamdan alohida. Bo'sh social maydonlar menyuga kiritilmaydi. Aniq koordinata bo'lmasa `MAP_URL` manzil hududi qidiruvini ochishi mumkin; bunda manzil oynasi aniq nuqtani telefon orqali tekshirishni aytadi.
 - `WORK_DAYS`, `WORK_OPEN_HOUR`, `WORK_CLOSE_HOUR`: haqiqiy ochiq/yopiq holat kerak bo'lsa, uchalasini kiriting. Masalan `0,1,2,3,4,5`, `9`, `20`; bu qiymatlar hozirgi tasdiqlangan jadval emas.
 - `LOCATION_LATITUDE`, `LOCATION_LONGITUDE`: ikkalasi va `ADDRESS` birga berilsa venue yuboriladi.
 

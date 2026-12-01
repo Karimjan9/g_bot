@@ -177,6 +177,17 @@ for language, names in EVENT_NAMES.items():
         TEXTS[language][f"event_{event}"] = label
 
 
+
+# Confirmed business contact data is separate from a customer's shared contact.
+for _language, _phone, _map_note in (
+    ("uz", "Telefon", "Xarita manzil hududini qidiradi. Kelishdan oldin aniq nuqtani telefon orqali aniqlashtiring."),
+    ("ru", "Телефон", "На карте показан поиск района адреса. Перед приездом уточните точную точку по телефону."),
+    ("en", "Phone", "The map searches the address area. Please confirm the exact location by phone before visiting."),
+):
+    TEXTS[_language].update(phone_label=_phone, map_search_note=_map_note)
+    MENU_TEXTS[_language]["open_map"] = "🗺 Google Maps"
+
+
 def normalize_language(language: str | None) -> str:
     return language if language in TEXTS else "uz"
 

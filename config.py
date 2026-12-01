@@ -60,6 +60,7 @@ DB_CONFIG = {
 
 TIMEZONE = get_optional_str("TIMEZONE", "Asia/Tashkent")
 STORE_NAME = "Gulzoda"
+PHONE_NUMBER = get_optional_str("PHONE_NUMBER")
 TELEGRAM_URL = get_optional_str("TELEGRAM_URL")
 INSTAGRAM_URL = get_optional_str("INSTAGRAM_URL")
 WEBSITE_URL = get_optional_str("WEBSITE_URL").rstrip("/")
@@ -109,6 +110,8 @@ def configuration_errors(*, production: bool = False) -> list[str]:
         errors.append("DB_HOST, DB_USER va DB_PORT sozlamalarini tekshiring.")
     if ADMIN_CHAT_ID is not None and ADMIN_CHAT_ID <= 0:
         errors.append("ADMIN_CHAT_ID administratorning musbat shaxsiy Telegram ID raqami bo'lishi kerak.")
+    if PHONE_NUMBER and (not re.fullmatch(r"\+?[0-9 ()-]{7,25}", PHONE_NUMBER) or not 7 <= len(re.sub(r"\D", "", PHONE_NUMBER)) <= 15):
+        errors.append("PHONE_NUMBER uchun to‘g‘ri telefon raqamini kiriting.")
     if WELCOME_BANNER_MODE not in {"sequence", "random"}:
         errors.append("WELCOME_BANNER_MODE sequence yoki random bo'lishi kerak.")
     for name, value, hosts in (
