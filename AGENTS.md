@@ -56,3 +56,8 @@
 - Yangi asosiy sayt `https://suzani-gulzoda.uz` bo‘ladi. Foydalanuvchi DNSni endi sozladi; tayyorlash vaqtida hali ommaviy DNSda topilmadi. Botning ishlayotgan eski havolasi DNS/TLS tasdiqlanmaguncha saqlanadi.
 - Shop serverida `gulzoda-domain-migration.timer` har 2 daqiqada DNSni tekshiradi (72 soatgacha). To‘g‘ri DNS va yangi HTTPS tekshirilgach botning server `.env`idagi WEBSITE_URL avtomatik yangilanadi, kod/env/baza xususiy zaxiralanadi, preflight va UZ/RU/EN havolalar tekshiriladi, yagona bot xizmati qayta boshlanadi. Token, DB, kontaktlar va admin tayinlovi o‘zgarmaydi. Muvaffaqiyatda timer o‘chadi; xatoda avvalgi holatni qaytarish bor.
 - Keyingi ish avval serverdagi `/var/lib/gulzoda-domain-migration/state.json`ni tekshirsin: avtomatik o‘tish suhbatdan keyin tugashi mumkin. Qo‘shni shop `.codex/domain-migration/status.py` holatni o‘qiydi va `active` bo‘lsa lokal deploy/bot statusini yangi domenga moslaydi. Dalillar `../gulzoda_shop/docs/deployment/gulzoda-domain-2026-12-01/` da.
+
+## Yangi domen faol (2026-12-01)
+
+- Avtomatik o‘tkazish soat 16:09:30 (Toshkent) da yakunlandi. **Amaldagi WEBSITE_URL — `https://suzani-gulzoda.uz`**, server va lokal `.env` moslandi. Lokal deploy status va README/DEPLOY operatsion havolalari yangilandi. Eski domenlar ham yangi saytga 301 beradi.
+- Botning uch tildagi sayt, katalog va maxsus kashta tugmalari yangi URL bilan qayta o‘qib tekshirildi. Telefon/Telegram/Instagram saqlandi; preflight va bazaga faqat o‘qish tekshiruvi o‘tdi, xizmat active. Telegramga haqiqiy xabar yuborilmadi. Shopning DNS kutish timeri muvaffaqiyatdan keyin disabled/inactive; oldingi pending qaydlari tarixiy. Dalillar qo‘shni shop `docs/deployment/gulzoda-domain-2026-12-01/active-runtime-verification.txt` ichida.

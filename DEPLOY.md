@@ -4,7 +4,7 @@ Bu hujjat birinchi o'rnatish va keyingi yangilash tartibini tushuntiradi.
 Bot aiogram long polling bilan ishlaydi: alohida Nginx sayti yoki kiruvchi webhook porti talab qilinmaydi.
 Gulzoda sayti alohida deploy qilinadi; botning `WEBSITE_URL` qiymati uning HTTPS manziliga ulanadi.
 
-Amaldagi deploy (2026-11-30): `@gulzoda_shop_bot`, `/opt/gulzoda_bot`, `gulzoda-bot.service`, alohida `gulzoda_bot` bazasi va hisobi. `WEBSITE_URL=https://new.art-mokhitobon.uz`. Xizmat faol va avtomatik start yoqilgan; admin hali tayinlanmagan.
+Amaldagi deploy (2026-12-01): `@gulzoda_shop_bot`, `/opt/gulzoda_bot`, `gulzoda-bot.service`, alohida `gulzoda_bot` bazasi va hisobi. `WEBSITE_URL=https://suzani-gulzoda.uz`. Xizmat faol va avtomatik start yoqilgan; admin hali tayinlanmagan.
 
 ## 1. Serverni tekshirish
 

@@ -15,7 +15,7 @@ Sayt buyurtmalari sayt bazasida, bot murojaatlari alohida `gulzoda_bot` bazasida
 Bot saytdagi savat yoki buyurtmalarni takroran yaratmaydi. Sayt tili saytdagi til tanlovi orqali boshqariladi.
 Botdagi so'rov buyurtma, narx, mavjudlik yoki yetkazishning yakuniy tasdig'i emas.
 
-Ishlayotgan bot: [@gulzoda_shop_bot](https://t.me/gulzoda_shop_bot). Sayt: [new.art-mokhitobon.uz](https://new.art-mokhitobon.uz).
+Ishlayotgan bot: [@gulzoda_shop_bot](https://t.me/gulzoda_shop_bot). Sayt: [suzani-gulzoda.uz](https://suzani-gulzoda.uz).
 Serverdagi xizmat `gulzoda-bot`, katalog `/opt/gulzoda_bot`; avtomatik ishga tushish yoqilgan. Admin keyin tayinlanadi, ungacha murojaatlar bazada qoladi.
 
 ## Lokal tayyorlash
